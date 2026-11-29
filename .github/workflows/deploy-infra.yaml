@@ -23,6 +23,17 @@ jobs:
           echo "Waiting for namespace to be active..."
           microk8s kubectl wait --for=create namespace/airflow --timeout=15s
 
+      - name: Update Airflow ConfigMaps
+        run: |
+          microk8s kubectl create configmap airflow-dags \
+            --from-file=dags/ \
+            --namespace=airflow \
+            --dry-run=client -o yaml | microk8s kubectl apply -f -
+          microk8s kubectl create configmap airflow-src \
+            --from-file=src/ \
+            --namespace=airflow \
+            --dry-run=client -o yaml | microk8s kubectl apply -f -
+
       - name: Build and Push Custom Airflow Image
         run: |
           IMAGE_NAME="localhost:32000/airflow-custom:3.4.0-python3.13"
@@ -71,6 +82,49 @@ jobs:
           microk8s kubectl apply -f k8s/airflow.yaml
           microk8s kubectl apply -f k8s/scheduler.yaml
           microk8s kubectl apply -f k8s/dag-processor.yaml
+
+      - name: Restart Airflow workloads
+        run: |
+          for deployment in airflow-webserver airflow-scheduler airflow-dag-processor; do
+            microk8s kubectl rollout restart "deployment/$deployment" -n airflow
+          done
+
+      - name: Verify Airflow workloads and DAG parsing
+        run: |
+          for deployment in airflow-webserver airflow-scheduler airflow-dag-processor; do
+            microk8s kubectl rollout status "deployment/$deployment" -n airflow --timeout=5m
+          done
+
+          dag_list="$(microk8s kubectl exec deployment/airflow-dag-processor -n airflow -- airflow dags list --local --output json)"
+          printf '%s\n' "$dag_list" | python -c '
+          import json
+          import sys
+
+          lines = sys.stdin.read().splitlines()
+          payload = next((line for line in reversed(lines) if line.startswith("[{") or line == "[]"), None)
+          if payload is None:
+              raise SystemExit("Airflow did not return a JSON DAG list")
+          dags = json.loads(payload)
+          expected = {"airflow_smoke_test", "news_sentiment", "quickdraw_weekly_retrain"}
+          found = {dag.get("dag_id") for dag in dags}
+          missing = expected - found
+          if missing:
+              raise SystemExit(f"DAGs were not parsed: {sorted(missing)}")
+          '
+
+          import_errors="$(microk8s kubectl exec deployment/airflow-dag-processor -n airflow -- airflow dags list-import-errors --local --output json)"
+          printf '%s\n' "$import_errors" | python -c '
+          import json
+          import sys
+
+          lines = sys.stdin.read().splitlines()
+          payload = next((line for line in reversed(lines) if line.startswith("[{") or line == "[]"), None)
+          if payload is None:
+              raise SystemExit("Airflow did not return a JSON import-error list")
+          errors = json.loads(payload)
+          if errors:
+              raise SystemExit(f"DAG import errors: {errors}")
+          '
 
       - name: Verify cluster state
         if: always()

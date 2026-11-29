@@ -39,5 +39,6 @@ Then open http://localhost:3003
 
 - api-server uses `LocalExecutor` (single-machine)
 - Database uses PostgreSQL in Kubernetes; SQLite only for local single-process development
-- DAGs and local helper modules mounted from configmaps created by the deploy workflow
+- Init containers copy the complete DAG and source ConfigMap contents into each pod's `emptyDir` folders; this avoids Airflow scanning Kubernetes' symlink-managed ConfigMap directories
+- ConfigMap updates require workload restarts; deploy workflows restart workloads and verify local DAG parsing
 - Ollama service accessed at `http://ollama-lb.gobble.svc.cluster.local:11434`

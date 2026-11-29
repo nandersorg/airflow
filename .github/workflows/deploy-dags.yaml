@@ -17,7 +17,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Detect DAG and src changes
         id: changes
@@ -25,27 +25,32 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "${{ github.event_name }}" == "push" ]] && [[ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]]; then
-            changed_files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
-          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-            changed_files="$(git diff --name-only HEAD~1 HEAD)"
-          else
-            changed_files="$(git ls-files dags src)"
-          fi
-
           dags_changed=false
           src_changed=false
+          infra_changed=false
 
-          if printf '%s\n' "$changed_files" | grep -q '^dags/'; then
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             dags_changed=true
-          fi
-
-          if printf '%s\n' "$changed_files" | grep -q '^src/'; then
+            src_changed=true
+          elif [[ "${{ github.event_name }}" == "push" ]] && [[ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]]; then
+            changed_files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
+            if printf '%s\n' "$changed_files" | grep -q '^dags/' || printf '%s\n' "$changed_files" | grep -q '^\.github/workflows/deploy-dags.yaml$'; then
+              dags_changed=true
+            fi
+            if printf '%s\n' "$changed_files" | grep -q '^src/' || printf '%s\n' "$changed_files" | grep -q '^\.github/workflows/deploy-dags.yaml$'; then
+              src_changed=true
+            fi
+            if printf '%s\n' "$changed_files" | grep -q '^k8s/'; then
+              infra_changed=true
+            fi
+          else
+            dags_changed=true
             src_changed=true
           fi
 
           echo "dags_changed=$dags_changed" >> "$GITHUB_OUTPUT"
           echo "src_changed=$src_changed" >> "$GITHUB_OUTPUT"
+          echo "infra_changed=$infra_changed" >> "$GITHUB_OUTPUT"
 
       - name: Ensure namespace
         run: |
@@ -71,17 +76,50 @@ jobs:
             --namespace=airflow \
             --dry-run=client -o yaml | microk8s kubectl apply -f -
 
-      - name: Kick Airflow 3 DAG Processor to trigger hot reload init Containers
-        if: steps.changes.outputs.dags_changed == 'true' || steps.changes.outputs.src_changed == 'true'
+      - name: Restart Airflow workloads to sync ConfigMaps
+        if: steps.changes.outputs.infra_changed != 'true' && (steps.changes.outputs.dags_changed == 'true' || steps.changes.outputs.src_changed == 'true')
         run: |
-          echo "Kicking DAG processor deployment to run init sync loops..."
-          microk8s kubectl rollout restart deployment/airflow-dag-processor -n airflow
+          for deployment in airflow-webserver airflow-scheduler airflow-dag-processor; do
+            microk8s kubectl rollout restart "deployment/$deployment" -n airflow
+          done
 
-          # Force webserver rollout ONLY if underlying src modules alter core engine behaviors
-          if [[ "${{ steps.changes.outputs.src_changed }}" == "true" ]]; then
-            echo "Source utilities modified. Executing rolling restart of web interface..."
-            microk8s kubectl rollout restart deployment/airflow-webserver -n airflow
-          fi
+          for deployment in airflow-webserver airflow-scheduler airflow-dag-processor; do
+            microk8s kubectl rollout status "deployment/$deployment" -n airflow --timeout=5m
+          done
+
+      - name: Verify DAG parsing
+        if: steps.changes.outputs.infra_changed != 'true' && (steps.changes.outputs.dags_changed == 'true' || steps.changes.outputs.src_changed == 'true')
+        run: |
+          dag_list="$(microk8s kubectl exec deployment/airflow-dag-processor -n airflow -- airflow dags list --local --output json)"
+          printf '%s\n' "$dag_list" | python -c '
+          import json
+          import sys
+
+          lines = sys.stdin.read().splitlines()
+          payload = next((line for line in reversed(lines) if line.startswith("[{") or line == "[]"), None)
+          if payload is None:
+              raise SystemExit("Airflow did not return a JSON DAG list")
+          dags = json.loads(payload)
+          expected = {"airflow_smoke_test", "news_sentiment", "quickdraw_weekly_retrain"}
+          found = {dag.get("dag_id") for dag in dags}
+          missing = expected - found
+          if missing:
+              raise SystemExit(f"DAGs were not parsed: {sorted(missing)}")
+          '
+
+          import_errors="$(microk8s kubectl exec deployment/airflow-dag-processor -n airflow -- airflow dags list-import-errors --local --output json)"
+          printf '%s\n' "$import_errors" | python -c '
+          import json
+          import sys
+
+          lines = sys.stdin.read().splitlines()
+          payload = next((line for line in reversed(lines) if line.startswith("[{") or line == "[]"), None)
+          if payload is None:
+              raise SystemExit("Airflow did not return a JSON import-error list")
+          errors = json.loads(payload)
+          if errors:
+              raise SystemExit(f"DAG import errors: {errors}")
+          '
 
       - name: Verify cluster state
         if: always()
