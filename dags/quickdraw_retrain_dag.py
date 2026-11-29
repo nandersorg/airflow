@@ -8,7 +8,7 @@ from kubernetes.client import models as k8s
 
 default_args = {
     "owner": "nander",
-    "start_date": datetime.datetime(2026, 1, 1),
+    "start_date": datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC),
     "retries": 1,
     "retry_delay": datetime.timedelta(minutes=5),
 }
@@ -36,12 +36,13 @@ minio_secret_env = [
 with DAG(
     "quickdraw_weekly_retrain",
     default_args=default_args,
-    schedule="@weekly",  # Fixed for Airflow 3 compatibility
+    schedule="@daily",
     catchup=False,
+    max_active_runs=1,
     tags=["mlops", "quickdraw"],
 ) as dag:
     """
-    Weekly automated retraining pipeline orchestrating isolation workloads
+    Daily automated retraining pipeline orchestrating isolated workloads
     within the ml-serving namespace on MicroK8s.
     """
 
