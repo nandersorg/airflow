@@ -16,27 +16,6 @@ spec:
         component: scheduler
     spec:
       hostname: airflow-scheduler
-      initContainers:
-        - name: sync-dags
-          image: apache/airflow:3.4.0-python3.13
-          command:
-            - /bin/bash
-            - -c
-            - |
-              mkdir -p /home/airflow/dags /home/airflow/src
-              cp -L /config/dags/* /home/airflow/dags/
-              cp -L /config/src/* /home/airflow/src/
-          volumeMounts:
-            - mountPath: /config/dags
-              name: dags-config-volume
-              readOnly: true
-            - mountPath: /config/src
-              name: src-config-volume
-              readOnly: true
-            - mountPath: /home/airflow/dags
-              name: dags-volume
-            - mountPath: /home/airflow/src
-              name: src-volume
       containers:
         - name: scheduler
           image: localhost:32000/airflow-custom:3.4.0-python3.13
@@ -88,9 +67,11 @@ spec:
               value: "database"
           volumeMounts:
             - mountPath: /home/airflow/dags
-              name: dags-volume
+              name: dags-config-volume
+              readOnly: true
             - mountPath: /home/airflow/src
-              name: src-volume
+              name: src-config-volume
+              readOnly: true
           resources:
             requests:
               cpu: "250m"
@@ -105,10 +86,6 @@ spec:
         - name: src-config-volume
           configMap:
             name: airflow-src
-        - name: dags-volume
-          emptyDir: {}
-        - name: src-volume
-          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
