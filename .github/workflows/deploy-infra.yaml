@@ -23,6 +23,10 @@ jobs:
           echo "Waiting for namespace to be active..."
           microk8s kubectl wait --for=create namespace/airflow --timeout=15s
 
+      - name: Grant Airflow permission to refresh QuickDraw serving
+        run: |
+          microk8s kubectl apply -f k8s/quickdraw-serving-rbac.yaml
+
       - name: Update Airflow ConfigMaps
         run: |
           microk8s kubectl create configmap airflow-dags \

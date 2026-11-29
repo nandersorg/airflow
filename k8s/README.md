@@ -8,10 +8,12 @@
 - `scheduler.yaml` — Airflow scheduler deployment
 - `dag-processor.yaml` — Airflow DAG processor deployment
 - `db-migrate.yaml` — metadata database migration job
+- `quickdraw-serving-rbac.yaml` — least-privilege access for the Airflow service account to restart and monitor the QuickDraw serving deployment
 
 The deploy workflow creates `airflow-dags` and `airflow-src` configmaps from the checked-in DAGs and local modules.
 Airflow pods also set `AIRFLOW__CORE__HOSTNAME_CALLABLE=airflow.utils.net.get_host_ip_address` so served logs can resolve worker hostnames in Kubernetes.
 All Airflow pods also share `AIRFLOW__API__BASE_URL` and `AIRFLOW__API_AUTH__JWT_SECRET` so the Execution API can authenticate task runners consistently.
+After each successful QuickDraw training run, the DAG restarts the serving deployment and waits for the rollout. This reloads the MLflow `champion` alias; the serving image is not rebuilt.
 
 ### Quick start
 
