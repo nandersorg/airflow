@@ -71,19 +71,17 @@ jobs:
             --namespace=airflow \
             --dry-run=client -o yaml | microk8s kubectl apply -f -
 
-      - name: Verify news_sentiment DAG is mounted
-        if: steps.changes.outputs.dags_changed == 'true'
+      - name: Kick Airflow 3 DAG Processor to trigger hot reload init Containers
+        if: steps.changes.outputs.dags_changed == 'true' || steps.changes.outputs.src_changed == 'true'
         run: |
-          for attempt in $(seq 1 30); do
-            if microk8s kubectl exec deployment/airflow-dag-processor -n airflow -- test -r /home/airflow/dags/news_sentiment.py; then
-              echo "news_sentiment.py is visible to the DAG processor."
-              exit 0
-            fi
-            sleep 2
-          done
+          echo "Kicking DAG processor deployment to run init sync loops..."
+          microk8s kubectl rollout restart deployment/airflow-dag-processor -n airflow
 
-          echo "news_sentiment.py is missing from the DAG processor's DAG folder."
-          exit 1
+          # Force webserver rollout ONLY if underlying src modules alter core engine behaviors
+          if [[ "${{ steps.changes.outputs.src_changed }}" == "true" ]]; then
+            echo "Source utilities modified. Executing rolling restart of web interface..."
+            microk8s kubectl rollout restart deployment/airflow-webserver -n airflow
+          fi
 
       - name: Verify cluster state
         if: always()

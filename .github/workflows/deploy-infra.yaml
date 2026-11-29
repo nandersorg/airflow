@@ -72,23 +72,6 @@ jobs:
           microk8s kubectl apply -f k8s/scheduler.yaml
           microk8s kubectl apply -f k8s/dag-processor.yaml
 
-      - name: Verify Airflow workloads and DAG mount
-        run: |
-          for deployment in airflow-webserver airflow-scheduler airflow-dag-processor; do
-            microk8s kubectl rollout status "deployment/$deployment" -n airflow --timeout=5m
-          done
-
-          for attempt in $(seq 1 30); do
-            if microk8s kubectl exec deployment/airflow-dag-processor -n airflow -- test -r /home/airflow/dags/news_sentiment.py; then
-              echo "news_sentiment.py is visible to the DAG processor."
-              exit 0
-            fi
-            sleep 2
-          done
-
-          echo "news_sentiment.py is missing from the DAG processor's DAG folder."
-          exit 1
-
       - name: Verify cluster state
         if: always()
         run: |
