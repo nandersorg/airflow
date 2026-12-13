@@ -108,6 +108,14 @@ Schedule: Daily at 06:00 UTC
 - Airflow 3.4 uses Psycopg 3 by default for its metadata database
 - Running Ollama service at `http://ollama-lb.gobble.svc.cluster.local:11434`
 
+### `quickdraw_weekly_retrain`
+
+Retrains the QuickDraw model and refreshes the serving deployment after a
+successful training run.
+
+Schedule: Daily at 00:00 Europe/Amsterdam time (including daylight-saving
+changes).
+
 ## Configuration
 
 ### Environment Variables

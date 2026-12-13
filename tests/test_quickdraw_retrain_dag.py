@@ -59,5 +59,28 @@ class QuickDrawServingRestartTests(unittest.TestCase):
         self.assertEqual(task.upstream_task_ids, {"run_quickdraw_training"})
 
 
+class QuickDrawScheduleTests(unittest.TestCase):
+    def test_schedule_uses_amsterdam_local_midnight(self):
+        self.assertEqual(dag.timezone.name, "Europe/Amsterdam")
+        self.assertEqual(dag.schedule, "0 0 * * *")
+
+    def test_training_uses_live_mlflow_and_minio_services(self):
+        task = dag.get_task("run_quickdraw_training")
+        env_vars = {
+            env_var.name: env_var.value
+            for env_var in task.env_vars
+            if env_var.value is not None
+        }
+
+        self.assertEqual(
+            env_vars["MLFLOW_TRACKING_URI"],
+            "http://mlflow.ml-serving.svc.cluster.local:5000",
+        )
+        self.assertEqual(
+            env_vars["MLFLOW_S3_ENDPOINT_URL"],
+            "http://minio.ml-serving.svc.cluster.local:9000",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

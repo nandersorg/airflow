@@ -2,6 +2,7 @@ import datetime
 import logging
 import time
 
+import pendulum
 from airflow import DAG
 from airflow.providers.cncf.kubernetes.operators.pod import (
     KubernetesPodOperator,
@@ -15,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 default_args = {
     "owner": "nander",
-    "start_date": datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC),
+    "start_date": pendulum.datetime(2026, 1, 1, tz="Europe/Amsterdam"),
     "retries": 1,
     "retry_delay": datetime.timedelta(minutes=5),
 }
@@ -116,7 +117,7 @@ def restart_quickdraw_serving():
 with DAG(
     "quickdraw_weekly_retrain",
     default_args=default_args,
-    schedule="@daily",
+    schedule="0 0 * * *",
     catchup=False,
     max_active_runs=1,
     tags=["mlops", "quickdraw"],
@@ -127,8 +128,8 @@ with DAG(
     """
 
     # Cluster internal DNS endpoints to route traffic without leaving the node
-    mlflow_uri = "http://mlflow-service.gobble.svc.cluster.local:5000"
-    minio_uri = "http://minio-service.gobble.svc.cluster.local:9000"
+    mlflow_uri = "http://mlflow.ml-serving.svc.cluster.local:5000"
+    minio_uri = "http://minio.ml-serving.svc.cluster.local:9000"
 
     run_quickdraw_training = KubernetesPodOperator(
         task_id="run_quickdraw_training",
