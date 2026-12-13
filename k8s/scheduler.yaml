@@ -16,6 +16,9 @@ spec:
         component: scheduler
     spec:
       hostname: airflow-scheduler
+      securityContext:
+        supplementalGroups:
+          - 1000
       initContainers:
         - name: sync-dags
           image: apache/airflow:3.4.0-python3.13
@@ -91,6 +94,8 @@ spec:
               name: dags-volume
             - mountPath: /home/airflow/src
               name: src-volume
+            - mountPath: /home/airflow/logs
+              name: task-logs
           resources:
             requests:
               cpu: "250m"
@@ -109,6 +114,10 @@ spec:
           emptyDir: {}
         - name: src-volume
           emptyDir: {}
+        - name: task-logs
+          hostPath:
+            path: /home/nander/repos/airflow/logs
+            type: Directory
 ---
 apiVersion: v1
 kind: Service

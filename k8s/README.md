@@ -43,6 +43,7 @@ For direct access from the home network, open http://192.168.68.102:32266.
 
 - api-server uses `LocalExecutor` (single-machine)
 - Database uses PostgreSQL in Kubernetes; SQLite only for local single-process development
+- Scheduler task logs are stored in the ignored project directory `logs/` on the MicroK8s node, mounted into the scheduler at `/home/airflow/logs`. Create it before deployment with `mkdir -p logs && chmod 2770 logs`. This preserves logs across scheduler pod replacements, but not if the node or its disk is lost.
 - Init containers copy the complete DAG and source ConfigMap contents into each pod's `emptyDir` folders; this avoids Airflow scanning Kubernetes' symlink-managed ConfigMap directories
 - ConfigMap updates require workload restarts; deploy workflows restart workloads and verify local DAG parsing
 - Ollama service accessed at `http://ollama-lb.gobble.svc.cluster.local:11434`
