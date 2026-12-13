@@ -12,7 +12,7 @@
 
 The deploy workflow creates `airflow-dags` and `airflow-src` configmaps from the checked-in DAGs and local modules.
 Airflow pods also set `AIRFLOW__CORE__HOSTNAME_CALLABLE=airflow.utils.net.get_host_ip_address` so served logs can resolve worker hostnames in Kubernetes.
-All Airflow pods also share `AIRFLOW__API__BASE_URL` and `AIRFLOW__API_AUTH__JWT_SECRET` so the Execution API can authenticate task runners consistently.
+All Airflow pods share `AIRFLOW__API_AUTH__JWT_SECRET` so the Execution API can authenticate task runners consistently. The api-server uses the browser-reachable LAN URL `http://192.168.68.102:32266` as `AIRFLOW__API__BASE_URL` for authentication redirects; scheduler and DAG-processor pods use the in-cluster service URL for API calls.
 After each successful QuickDraw training run, the DAG restarts the serving deployment and waits for the rollout. This reloads the MLflow `champion` alias; the serving image is not rebuilt.
 
 ### Quick start
@@ -36,6 +36,8 @@ microk8s kubectl port-forward -n airflow svc/airflow-webserver 3003:3003
 ```
 
 Then open http://localhost:3003
+
+For direct access from the home network, open http://192.168.68.102:32266.
 
 ### Notes
 
